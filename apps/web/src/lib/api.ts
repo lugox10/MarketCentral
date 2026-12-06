@@ -49,7 +49,36 @@ async function request<T>(
   }
 
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return readJsonBody<T>(response);
+}
+
+/**
+ * Lee el cuerpo de una respuesta que puede venir vacía.
+ *
+ * Motivo: varios endpoints responden `202`/`204` **sin cuerpo** (recuperar
+ * contraseña, cerrar sesión). Llamar `response.json()` sobre un cuerpo vacío
+ * lanza `SyntaxError`, y el llamador lo interpretaba como fallo de red: la
+ * pantalla decía «revisa tu conexión» aunque el correo se hubiera enviado.
+ */
+async function readJsonBody<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T;
+
+  if (typeof response.text === 'function') {
+    const raw = await response.text();
+    if (raw.trim().length === 0) return undefined as T;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return undefined as T;
+    }
+  }
+
+  // Dobles de prueba que solo exponen `json()`.
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return undefined as T;
+  }
 }
 
 /** POST con cookies incluidas: la sesión vive en una cookie HttpOnly. */
@@ -98,5 +127,5 @@ export async function postForm<T>(path: string, form: FormData): Promise<T> {
     throw new ApiError(response.status, message, code);
   }
 
-  return (await response.json()) as T;
+  return readJsonBody<T>(response);
 }
