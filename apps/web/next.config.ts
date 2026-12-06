@@ -38,12 +38,15 @@ const nextConfig: NextConfig = {
    * `/backend/*`, el `Set-Cookie` lo recibe el dominio de la web y la sesión
    * funciona sin relajar la seguridad de la cookie.
    *
-   * Se activa solo si `API_PROXY_TARGET` está definido (en Vercel: la URL de
-   * Render). En local no hay proxy y se llama directo a localhost:3001.
+   * `API_PROXY_TARGET` permite apuntar a otro backend (staging, local). Si no
+   * está definido se usa la API de producción como destino, para que el proxy
+   * nunca quede desactivado por una variable olvidada: un rewrite ausente se
+   * manifiesta como un 404 de Vercel y deja la web sin sesión.
    */
   async rewrites() {
-    const target = process.env.API_PROXY_TARGET?.trim().replace(/\/+$/, '');
-    if (!target) return [];
+    const target = (process.env.API_PROXY_TARGET ?? 'https://marketcentral-api.onrender.com')
+      .trim()
+      .replace(/\/+$/, '');
     return [{ source: '/backend/:path*', destination: `${target}/:path*` }];
   },
 };
