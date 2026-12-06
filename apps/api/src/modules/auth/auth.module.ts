@@ -19,6 +19,7 @@ import {
 } from './application/tokens.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
 import { AuthController } from './infrastructure/auth.controller.js';
+import { BrevoMailSender } from './infrastructure/brevo-mail-sender.js';
 import { ConsoleMailSender } from './infrastructure/console-mail-sender.js';
 import { ResendMailSender } from './infrastructure/resend-mail-sender.js';
 import {
@@ -28,6 +29,26 @@ import {
   PrismaVerificationTokenRepository,
 } from './infrastructure/prisma.repositories.js';
 import { SessionGuard } from './infrastructure/session.guard.js';
+
+export type MailProvider = 'brevo' | 'resend' | 'console';
+
+/**
+ * Elige el transporte de correo.
+ *
+ * `MAIL_PROVIDER` manda cuando está definido. Si no, se deduce de la clave
+ * presente: Brevo primero (300 envíos/día gratis frente a 100 de Resend) y
+ * Resend después, para no romper un despliegue existente que solo tenga
+ * `RESEND_API_KEY`. Sin claves se cae a consola, que es lo que usan las
+ * pruebas y el desarrollo local.
+ */
+export function resolveMailProvider(config: ConfigService): MailProvider {
+  const explicit = config.get<string>('MAIL_PROVIDER')?.trim().toLowerCase();
+  if (explicit === 'brevo' || explicit === 'resend' || explicit === 'console') return explicit;
+
+  if (config.get<string>('BREVO_API_KEY')?.trim()) return 'brevo';
+  if (config.get<string>('RESEND_API_KEY')?.trim()) return 'resend';
+  return 'console';
+}
 
 /**
  * Módulo Auth (E1). Los adaptadores se enlazan a los puertos de la capa de
@@ -54,9 +75,10 @@ import { SessionGuard } from './infrastructure/session.guard.js';
       provide: MAIL_SENDER,
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const apiKey = config.get<string>('RESEND_API_KEY')?.trim();
-        if (!apiKey) return new ConsoleMailSender();
-        return new ResendMailSender(config);
+        const provider = resolveMailProvider(config);
+        if (provider === 'brevo') return new BrevoMailSender(config);
+        if (provider === 'resend') return new ResendMailSender(config);
+        return new ConsoleMailSender();
       },
     },
   ],

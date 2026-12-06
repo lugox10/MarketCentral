@@ -7,18 +7,30 @@ de almacenamiento y plataforma de despliegue).
 
 ## 1. Correo saliente
 
-`MAIL_SENDER` se resuelve en `apps/api/src/modules/auth/auth.module.ts`:
+`MAIL_SENDER` se resuelve en `apps/api/src/modules/auth/auth.module.ts` con
+`resolveMailProvider`, en este orden:
 
-- **Sin `RESEND_API_KEY`** → `ConsoleMailSender`. Imprime el correo en el log y
-  guarda el último asunto en memoria. Es el modo de desarrollo y de pruebas.
-- **Con `RESEND_API_KEY`** → `ResendMailSender`, que llama a
-  `https://api.resend.com/emails` con `fetch` nativo (sin SDK ni dependencias).
+1. **`MAIL_PROVIDER`** si está definido (`brevo`, `resend` o `console`).
+2. **`BREVO_API_KEY`** presente → `BrevoMailSender`
+   (`https://api.brevo.com/v3/smtp/email`, cabecera `api-key`). Plan gratuito:
+   300 correos/día.
+3. **`RESEND_API_KEY`** presente → `ResendMailSender`
+   (`https://api.resend.com/emails`, `Authorization: Bearer`). Plan gratuito:
+   100 correos/día.
+4. Sin claves → `ConsoleMailSender`. Imprime el correo en el log; es el modo de
+   desarrollo y de pruebas.
+
+La redacción de los mensajes vive en `infrastructure/mail-messages.ts` y el HTML
+en `mail-format.ts`, compartidos por ambos adaptadores: cambiar de proveedor no
+cambia lo que lee el usuario. Ambos usan `fetch` nativo, sin SDK.
 
 Variables:
 
 | Variable | Obligatoria | Uso |
 | --- | --- | --- |
-| `RESEND_API_KEY` | En producción | Autenticación con Resend |
+| `MAIL_PROVIDER` | Opcional | Fuerza `brevo`, `resend` o `console` |
+| `BREVO_API_KEY` | En producción (si Brevo) | Autenticación con Brevo |
+| `RESEND_API_KEY` | En producción (si Resend) | Autenticación con Resend |
 | `MAIL_FROM` | Recomendada | Remitente verificado (SPF/DKIM) |
 | `MAIL_REPLY_TO` | Opcional | Buzón de respuestas |
 | `NEXT_PUBLIC_SITE_URL` | Recomendada | Enlaces del correo (verificación, reset) |

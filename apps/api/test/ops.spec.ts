@@ -5,6 +5,9 @@ import {
   normalizePath,
   requestLogger,
 } from '../src/common/observability/request-logger.middleware.js';
+import { resolveMailProvider } from '../src/modules/auth/auth.module.js';
+import { BrevoMailSender } from '../src/modules/auth/infrastructure/brevo-mail-sender.js';
+import { parseSenderAddress } from '../src/modules/auth/infrastructure/mail-format.js';
 import {
   escapeHtml,
   maskEmail,
@@ -12,7 +15,12 @@ import {
 } from '../src/modules/auth/infrastructure/resend-mail-sender.js';
 
 function fakeRequest(path: string, route?: string): Request {
-  return { method: 'GET', path, baseUrl: '', ...(route ? { route: { path: route } } : {}) } as Request;
+  return {
+    method: 'GET',
+    path,
+    baseUrl: '',
+    ...(route ? { route: { path: route } } : {}),
+  } as Request;
 }
 
 describe('observabilidad · logger de peticiones', () => {
@@ -123,7 +131,8 @@ describe('correo · Resend', () => {
   });
 
   it('lanza y no filtra la clave cuando el proveedor rechaza', async () => {
-    global.fetch = (async () => ({ ok: false, status: 422 }) as unknown as Response) as unknown as typeof fetch;
+    global.fetch = (async () =>
+      ({ ok: false, status: 422 }) as unknown as Response) as unknown as typeof fetch;
     const sender = new ResendMailSender(config as never);
 
     await expect(
@@ -140,5 +149,104 @@ describe('correo · utilidades', () => {
 
   it('escapa los cinco caracteres peligrosos', () => {
     expect(escapeHtml(`<&>"'`)).toBe('&lt;&amp;&gt;&quot;&#39;');
+  });
+
+  it('separa el remitente escrito como «Nombre <correo>»', () => {
+    expect(parseSenderAddress('MarketCentral <no-responder@marketcentral.com>')).toEqual({
+      name: 'MarketCentral',
+      email: 'no-responder@marketcentral.com',
+    });
+    expect(parseSenderAddress('  solo@correo.co ')).toEqual({ email: 'solo@correo.co' });
+  });
+});
+
+describe('correo · Brevo', () => {
+  const config = {
+    get: (key: string) =>
+      ({
+        BREVO_API_KEY: 'xkeysib-test',
+        MAIL_FROM: 'MarketCentral <no-responder@marketcentral.com>',
+        MAIL_REPLY_TO: 'hola@marketcentral.com',
+      })[key],
+  };
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('envía con la cabecera api-key y el remitente en forma { name, email }', async () => {
+    const calls: Array<[string, RequestInit]> = [];
+    global.fetch = (async (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      return { ok: true, status: 201 } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    const sender = new BrevoMailSender(config as never);
+    await sender.sendNewLeadEmail({
+      to: 'duena@example.com',
+      name: 'Dueña',
+      businessName: 'Prendería',
+      buyerName: 'Ana & Luis',
+      listingTitle: null,
+      messagePreview: 'Hola <script>',
+      leadId: 'lead-1',
+    });
+
+    expect(calls).toHaveLength(1);
+    const [url, init] = calls[0]!;
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['api-key']).toBe('xkeysib-test');
+    expect(headers.Authorization).toBeUndefined();
+
+    const payload = JSON.parse(String(init.body)) as {
+      sender: { name?: string; email: string };
+      to: Array<{ email: string }>;
+      replyTo?: { email: string };
+      htmlContent: string;
+      textContent: string;
+    };
+    expect(payload.sender).toEqual({
+      name: 'MarketCentral',
+      email: 'no-responder@marketcentral.com',
+    });
+    expect(payload.to).toEqual([{ email: 'duena@example.com' }]);
+    expect(payload.replyTo).toEqual({ email: 'hola@marketcentral.com' });
+    expect(payload.htmlContent).not.toContain('<script>');
+    expect(payload.htmlContent).toContain('&lt;script&gt;');
+    expect(payload.textContent).toContain('Ver la bandeja de contactos');
+  });
+
+  it('lanza con el estado del proveedor y sin la clave', async () => {
+    global.fetch = (async () =>
+      ({ ok: false, status: 400 }) as unknown as Response) as unknown as typeof fetch;
+    const sender = new BrevoMailSender(config as never);
+
+    await expect(
+      sender.sendPasswordResetEmail({ to: 'a@b.co', name: 'A', token: 'tok' }),
+    ).rejects.toThrow('estado 400');
+    await expect(
+      sender.sendPasswordResetEmail({ to: 'a@b.co', name: 'A', token: 'tok' }),
+    ).rejects.not.toThrow('xkeysib-test');
+  });
+});
+
+describe('correo · selección de proveedor', () => {
+  const fake = (values: Record<string, string>) => ({ get: (key: string) => values[key] });
+
+  it('respeta MAIL_PROVIDER cuando está definido', () => {
+    expect(resolveMailProvider(fake({ MAIL_PROVIDER: 'resend' }) as never)).toBe('resend');
+    expect(
+      resolveMailProvider(fake({ MAIL_PROVIDER: 'console', BREVO_API_KEY: 'k' }) as never),
+    ).toBe('console');
+  });
+
+  it('prefiere Brevo y cae a Resend o consola según las claves', () => {
+    expect(resolveMailProvider(fake({ BREVO_API_KEY: 'k', RESEND_API_KEY: 'r' }) as never)).toBe(
+      'brevo',
+    );
+    expect(resolveMailProvider(fake({ RESEND_API_KEY: 'r' }) as never)).toBe('resend');
+    expect(resolveMailProvider(fake({}) as never)).toBe('console');
   });
 });

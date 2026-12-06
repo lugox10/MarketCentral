@@ -43,6 +43,15 @@ function png(width = 320, height = 320): Buffer {
   return buffer;
 }
 
+/**
+ * Igual que en el resto de suites de integración: si no hay PostgreSQL local
+ * accesible, la suite se salta en vez de fallar. `SKIP_INTEGRATION=true`
+ * permite saltarla a propósito.
+ */
+const databaseIsAvailable = await databaseAvailable();
+const describeIntegration =
+  process.env.SKIP_INTEGRATION === 'true' || !databaseIsAvailable ? describe.skip : describe;
+
 describeIntegration('E10 · transactional outbox', () => {
   let app: INestApplication;
   let ownerAgent: ReturnType<typeof request.agent>;
@@ -343,8 +352,3 @@ describeIntegration('E10 · transactional outbox', () => {
     }
   }, 30_000);
 });
-
-function describeIntegration(name: string, factory: () => void): void {
-  const describeFn = process.env.SKIP_INTEGRATION === 'true' ? describe.skip : describe;
-  describeFn(name, factory);
-}
