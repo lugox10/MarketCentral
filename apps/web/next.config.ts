@@ -28,6 +28,24 @@ const nextConfig: NextConfig = {
   },
 
   transpilePackages: ['@marketcentral/ui', '@marketcentral/api-client'],
+
+  /**
+   * Proxy del API para que el navegador hable con el mismo origen que la web.
+   *
+   * Motivo: la API vive en `onrender.com` y la web en `vercel.app`; son **sitios
+   * distintos**, así que la cookie de sesión sería de terceros y el navegador la
+   * descarta (SameSite=Lax no la envía en XHR cross-site). Al pasar por
+   * `/backend/*`, el `Set-Cookie` lo recibe el dominio de la web y la sesión
+   * funciona sin relajar la seguridad de la cookie.
+   *
+   * Se activa solo si `API_PROXY_TARGET` está definido (en Vercel: la URL de
+   * Render). En local no hay proxy y se llama directo a localhost:3001.
+   */
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET?.trim().replace(/\/+$/, '');
+    if (!target) return [];
+    return [{ source: '/backend/:path*', destination: `${target}/:path*` }];
+  },
 };
 
 export default nextConfig;

@@ -20,6 +20,11 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
 
+  // Detrás de Render (y también si la web entra por el proxy de Vercel) la IP
+  // real del cliente viaja en `X-Forwarded-For`. Sin esto, el rate limiting
+  // por IP y el hash de los leads verían siempre la IP del proxy.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
   const config = app.get(ConfigService);
   // Render (y la mayoría de PaaS) inyecta `PORT`; en local se usa `API_PORT`.
   const port = config.get<number>('PORT') ?? config.getOrThrow<number>('API_PORT');
