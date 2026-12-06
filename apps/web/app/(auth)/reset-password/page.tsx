@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
 
+import { PasswordField } from '../../../src/components/password-field';
 import { ApiError, postJson } from '../../../src/lib/api';
 
 const PASSWORD_RULE = /^(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -83,38 +84,22 @@ function ResetPasswordForm(): React.ReactElement {
 
   return (
     <form className="mt-8 space-y-4" onSubmit={onSubmit} noValidate>
-      <div>
-        <label className="block text-sm font-medium text-stone-700" htmlFor="password">
-          Contraseña nueva
-        </label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="new-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200"
-        />
-        <p className="mt-1 text-xs text-stone-500">
-          Mínimo 8 caracteres, una mayúscula y un número.
-        </p>
-      </div>
+      <PasswordField
+        id="password"
+        label="Contraseña nueva"
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+        hint="Mínimo 8 caracteres, una mayúscula y un número."
+      />
 
-      <div>
-        <label className="block text-sm font-medium text-stone-700" htmlFor="confirmation">
-          Repite la contraseña
-        </label>
-        <input
-          id="confirmation"
-          type="password"
-          autoComplete="new-password"
-          required
-          value={confirmation}
-          onChange={(event) => setConfirmation(event.target.value)}
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200"
-        />
-      </div>
+      <PasswordField
+        id="confirmation"
+        label="Repite la contraseña"
+        value={confirmation}
+        onChange={setConfirmation}
+        autoComplete="new-password"
+      />
 
       {error ? (
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
