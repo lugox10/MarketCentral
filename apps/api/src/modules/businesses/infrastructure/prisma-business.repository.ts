@@ -6,6 +6,7 @@ import type { MediaStorage } from '../../../common/media/media-storage.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { OutboxService } from '../../outbox/application/outbox.service.js';
 import type {
+  AcceptanceInput,
   BusinessContext,
   BusinessImageKind,
   BusinessProfile,
@@ -18,7 +19,7 @@ import type {
   UpdateBusinessInput,
   VerticalRecord,
 } from '../application/ports.js';
-import type { BusinessStatus } from '../domain/business.js';
+import type { BusinessStatus, LegalProfile, LegalProfileInput, LegalReviewStatus } from '../domain/business.js';
 
 type BusinessRow = {
   id: string;
@@ -33,6 +34,17 @@ type BusinessRow = {
   verticalId: string;
   flaggedForReview: boolean;
   status: string;
+  sellerType: string | null;
+  sellerFormality: string | null;
+  legalName: string | null;
+  legalIdType: string | null;
+  legalIdNumber: string | null;
+  rutNumber: string | null;
+  notificationAddress: string | null;
+  notificationPhone: string | null;
+  legalReviewStatus: string;
+  legalReviewedAt: Date | null;
+  legalReviewNote: string | null;
   createdAt: Date;
   vertical?: { name: string } | null;
 };
@@ -75,6 +87,22 @@ function toPlan(plan: SubscriptionWithPlan['plan']): PlanSummary {
   };
 }
 
+function toLegal(business: BusinessRow): LegalProfile {
+  return {
+    sellerType: business.sellerType as LegalProfile['sellerType'],
+    sellerFormality: business.sellerFormality as LegalProfile['sellerFormality'],
+    legalName: business.legalName,
+    legalIdType: business.legalIdType as LegalProfile['legalIdType'],
+    legalIdNumber: business.legalIdNumber,
+    rutNumber: business.rutNumber,
+    notificationAddress: business.notificationAddress,
+    notificationPhone: business.notificationPhone,
+    legalReviewStatus: business.legalReviewStatus as LegalReviewStatus,
+    legalReviewedAt: business.legalReviewedAt,
+    legalReviewNote: business.legalReviewNote,
+  };
+}
+
 function toProfile(
   business: BusinessRow,
   urlFor: (key: string | null) => string | null,
@@ -93,6 +121,7 @@ function toProfile(
     verticalName: business.vertical?.name ?? null,
     flaggedForReview: business.flaggedForReview,
     status: business.status as BusinessProfile['status'],
+    legal: toLegal(business),
     createdAt: business.createdAt,
   };
 }
@@ -157,6 +186,14 @@ export class PrismaBusinessRepository implements BusinessRepository {
           verticalId: input.verticalId,
           ownerUserId: input.ownerUserId,
           flaggedForReview: input.flaggedForReview,
+          sellerType: input.legal?.sellerType ?? null,
+          sellerFormality: input.legal?.sellerFormality ?? null,
+          legalName: input.legal?.legalName ?? null,
+          legalIdType: input.legal?.legalIdType ?? null,
+          legalIdNumber: input.legal?.legalIdNumber ?? null,
+          rutNumber: input.legal?.rutNumber ?? null,
+          notificationAddress: input.legal?.notificationAddress ?? null,
+          notificationPhone: input.legal?.notificationPhone ?? null,
         },
         include: { vertical: { select: { name: true } } },
       });
@@ -164,6 +201,19 @@ export class PrismaBusinessRepository implements BusinessRepository {
       await tx.businessMembership.create({
         data: { businessId: business.id, userId: input.ownerUserId, role: 'OWNER' },
       });
+
+      if (input.legal) {
+        await tx.contractAcceptance.createMany({
+          data: input.acceptances.map((acceptance) => ({
+            userId: input.ownerUserId,
+            businessId: business.id,
+            documentType: acceptance.documentType,
+            version: acceptance.version,
+            contentHash: acceptance.contentHash,
+            ipHash: input.ipHash,
+          })),
+        });
+      }
 
       const subscription = await tx.subscription.create({
         data: {
@@ -234,6 +284,64 @@ export class PrismaBusinessRepository implements BusinessRepository {
     const updated = await this.prisma.business.update({
       where: { id: businessId },
       data: { status },
+      include: { vertical: { select: { name: true } } },
+    });
+    return this.profile(updated);
+  }
+
+  async updateLegalProfile(
+    businessId: string,
+    userId: string,
+    legal: LegalProfileInput,
+    acceptances: AcceptanceInput[],
+    ipHash: string,
+  ): Promise<BusinessProfile> {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (acceptances.length > 0) {
+        await tx.contractAcceptance.createMany({
+          data: acceptances.map((acceptance) => ({
+            userId,
+            businessId,
+            documentType: acceptance.documentType,
+            version: acceptance.version,
+            contentHash: acceptance.contentHash,
+            ipHash,
+          })),
+        });
+      }
+      return tx.business.update({
+        where: { id: businessId },
+        data: {
+          sellerType: legal.sellerType,
+          sellerFormality: legal.sellerFormality,
+          legalName: legal.legalName,
+          legalIdType: legal.legalIdType,
+          legalIdNumber: legal.legalIdNumber,
+          rutNumber: legal.rutNumber ?? null,
+          notificationAddress: legal.notificationAddress,
+          notificationPhone: legal.notificationPhone,
+        },
+        include: { vertical: { select: { name: true } } },
+      });
+    });
+    return this.profile(updated);
+  }
+
+  async markLegalReview(
+    businessId: string,
+    reviewerId: string,
+    status: LegalReviewStatus,
+    note: string | null,
+    now: Date,
+  ): Promise<BusinessProfile> {
+    const updated = await this.prisma.business.update({
+      where: { id: businessId },
+      data: {
+        legalReviewStatus: status,
+        legalReviewNote: note,
+        legalReviewedAt: now,
+        legalReviewedByUserId: reviewerId,
+      },
       include: { vertical: { select: { name: true } } },
     });
     return this.profile(updated);

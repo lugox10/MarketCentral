@@ -1,4 +1,7 @@
+import { createHmac } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { addCalendarMonths, addUtcDays } from '../../../common/utils/dates.js';
 import {
@@ -6,16 +9,25 @@ import {
   BUSINESS_NAME_MAX,
   BUSINESS_NAME_MIN,
   FREE_PLAN_CODE,
+  LEGAL_NAME_MAX,
   MAX_BUSINESSES_PER_OWNER,
   MIN_HOURS_BETWEEN_BUSINESSES,
+  NOTIFICATION_ADDRESS_MAX,
   areFingerprintsSimilar,
+  isValidLegalId,
   normalizeFingerprint,
+  normalizeLegalId,
   normalizeWhatsapp,
   slugify,
 } from '../domain/business.js';
 import { BusinessError } from '../domain/business-error.js';
-import type { AmvaCity } from '../domain/business.js';
-import type { BusinessContext, BusinessRepository, PlanRepository } from './ports.js';
+import type { AmvaCity, LegalProfileInput } from '../domain/business.js';
+import {
+  BUSINESS_ACCEPTANCE_DOCUMENTS,
+  findLegalDocument,
+  type LegalDocumentType,
+} from '../domain/legal-documents.js';
+import type { AcceptanceInput, BusinessContext, BusinessRepository, PlanRepository } from './ports.js';
 import { BUSINESS_REPOSITORY, PLAN_REPOSITORY } from './tokens.js';
 
 export interface CreateBusinessCommand {
@@ -25,7 +37,66 @@ export interface CreateBusinessCommand {
   city: AmvaCity;
   addressLine: string;
   whatsapp: string;
+  /** Identificación del oferente; opcional para clientes antiguos del API. */
+  legal?: LegalProfileInput | null;
+  /** Aceptación de Términos, Acuerdo de Comerciantes y Privacidad. */
+  acceptTerms?: boolean;
+  /** IP del solicitante para el hash de evidencia (nunca se guarda en claro). */
+  ip?: string;
 }
+
+/** Valida y normaliza el bloque legal antes de tocar la base de datos. */
+export function normalizeLegal(input: LegalProfileInput): LegalProfileInput {
+  const legalName = input.legalName.trim();
+  if (legalName.length < 3 || legalName.length > LEGAL_NAME_MAX) {
+    throw new BusinessError(
+      'INVALID_LEGAL_NAME',
+      'El nombre legal debe tener entre 3 y 160 caracteres',
+    );
+  }
+
+  if (!isValidLegalId(input.legalIdType, input.legalIdNumber)) {
+    throw new BusinessError(
+      'INVALID_LEGAL_ID',
+      'El número de documento no tiene un formato válido para el tipo elegido',
+    );
+  }
+
+  const address = input.notificationAddress.trim();
+  if (address.length < 5 || address.length > NOTIFICATION_ADDRESS_MAX) {
+    throw new BusinessError(
+      'INVALID_NOTIFICATION_ADDRESS',
+      'La dirección de notificación debe tener entre 5 y 200 caracteres',
+    );
+  }
+
+  const notificationPhone = normalizeWhatsapp(input.notificationPhone);
+  if (!notificationPhone) {
+    throw new BusinessError(
+      'INVALID_NOTIFICATION_PHONE',
+      'El teléfono de notificación debe ser un celular colombiano',
+    );
+  }
+
+  return {
+    sellerType: input.sellerType,
+    sellerFormality: input.sellerFormality,
+    legalName,
+    legalIdType: input.legalIdType,
+    legalIdNumber: normalizeLegalId(input.legalIdNumber),
+    rutNumber: input.rutNumber ? normalizeLegalId(input.rutNumber) : null,
+    notificationAddress: address,
+    notificationPhone,
+  };
+}
+
+export function acceptancesFor(): AcceptanceInput[] {
+  return BUSINESS_ACCEPTANCE_DOCUMENTS.map((type: LegalDocumentType) => {
+    const document = findLegalDocument(type);
+    return { documentType: type, version: document.version, contentHash: document.contentHash };
+  });
+}
+
 
 /** Colisión del índice único (Prisma P2002), sin acoplar la aplicación a Prisma. */
 function isUniqueViolation(error: unknown): boolean {
@@ -48,6 +119,7 @@ export class CreateBusinessUseCase {
   constructor(
     @Inject(BUSINESS_REPOSITORY) private readonly businesses: BusinessRepository,
     @Inject(PLAN_REPOSITORY) private readonly plans: PlanRepository,
+    @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
   async execute(command: CreateBusinessCommand): Promise<BusinessContext> {
@@ -68,6 +140,18 @@ export class CreateBusinessUseCase {
     if (!whatsapp) {
       throw new BusinessError('INVALID_WHATSAPP', 'El WhatsApp debe ser un celular colombiano');
     }
+
+    const legal = command.legal ? normalizeLegal(command.legal) : null;
+    if (legal && command.acceptTerms !== true) {
+      throw new BusinessError(
+        'TERMS_NOT_ACCEPTED',
+        'Debes aceptar los términos, el acuerdo de comerciantes y la política de privacidad',
+      );
+    }
+    const acceptances = legal && command.acceptTerms === true ? acceptancesFor() : [];
+    const ipHash = createHmac('sha256', this.config.get<string>('IP_HASH_SECRET') ?? 'dev-secret')
+      .update(command.ip ?? 'unknown')
+      .digest('hex');
 
     const vertical = await this.businesses.findVertical(command.verticalId);
     if (!vertical) {
@@ -164,6 +248,9 @@ export class CreateBusinessUseCase {
           periodEnd,
           planId: plan.id,
           subscriptionStatus: hasTrial ? 'TRIALING' : 'ACTIVE',
+          legal,
+          acceptances,
+          ipHash,
         });
       } catch (error: unknown) {
         if (isUniqueViolation(error) && attempt < 5) continue;

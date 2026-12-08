@@ -1,4 +1,7 @@
+import { createHmac } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import {
   canEditBusiness,
@@ -7,11 +10,14 @@ import {
   BUSINESS_DESCRIPTION_MIN,
   BUSINESS_NAME_MAX,
   BUSINESS_NAME_MIN,
+  isLegalProfileComplete,
   isValidDescription,
   normalizeDescription,
 } from '../domain/business.js';
 import { BusinessError } from '../domain/business-error.js';
 import { normalizeWhatsapp } from '../domain/business.js';
+import type { LegalProfileInput, LegalReviewStatus } from '../domain/business.js';
+import { acceptancesFor, normalizeLegal } from './create-business.use-case.js';
 import type { BusinessContext, BusinessRepository, UpdateBusinessInput } from './ports.js';
 import { BUSINESS_REPOSITORY } from './tokens.js';
 
@@ -98,3 +104,76 @@ export class UpdateBusinessUseCase {
     return { ...context, business };
   }
 }
+
+function hashIp(config: ConfigService, ip?: string): string {
+  return createHmac('sha256', config.get<string>('IP_HASH_SECRET') ?? 'dev-secret')
+    .update(ip ?? 'unknown')
+    .digest('hex');
+}
+
+/**
+ * Completa o corrige el perfil legal del negocio propio (D-46).
+ *
+ * El `userId` sale de la sesión; el `businessId` del negocio del actor. Si el
+ * cliente acepta los documentos en esta llamada, se registran aceptaciones
+ * nuevas (nunca se sobrescriben las anteriores).
+ */
+@Injectable()
+export class UpdateLegalProfileUseCase {
+  constructor(
+    @Inject(BUSINESS_REPOSITORY) private readonly businesses: BusinessRepository,
+    @Inject(ConfigService) private readonly config: ConfigService,
+  ) {}
+
+  async execute(
+    userId: string,
+    input: LegalProfileInput,
+    acceptTerms: boolean | undefined,
+    ip?: string,
+  ): Promise<BusinessContext> {
+    const context = await this.businesses.findByUserId(userId);
+    if (!context) {
+      throw new BusinessError('BUSINESS_NOT_FOUND', 'Todavía no tienes un negocio registrado');
+    }
+    if (!canEditBusiness(context.membershipRole)) {
+      throw new BusinessError('FORBIDDEN', 'Tu rol no permite editar el negocio');
+    }
+
+    const legal = normalizeLegal(input);
+    const acceptances = acceptTerms === true ? acceptancesFor() : [];
+    const business = await this.businesses.updateLegalProfile(
+      context.business.id,
+      userId,
+      legal,
+      acceptances,
+      hashIp(this.config, ip),
+    );
+    return { ...context, business };
+  }
+}
+
+/** Revisión documental del perfil legal: solo SUPER_ADMIN (control de acceso en el guard). */
+@Injectable()
+export class ReviewLegalProfileUseCase {
+  constructor(@Inject(BUSINESS_REPOSITORY) private readonly businesses: BusinessRepository) {}
+
+  async execute(
+    businessId: string,
+    reviewerId: string,
+    status: Exclude<LegalReviewStatus, 'PENDING'>,
+    note: string | null,
+  ) {
+    const business = await this.businesses.findById(businessId);
+    if (!business) {
+      throw new BusinessError('BUSINESS_NOT_FOUND', 'El negocio no existe');
+    }
+    if (status === 'REVIEWED' && !isLegalProfileComplete(business.legal)) {
+      throw new BusinessError(
+        'LEGAL_PROFILE_INCOMPLETE',
+        'No se puede marcar como revisado un perfil legal incompleto',
+      );
+    }
+    return this.businesses.markLegalReview(businessId, reviewerId, status, note, new Date());
+  }
+}
+

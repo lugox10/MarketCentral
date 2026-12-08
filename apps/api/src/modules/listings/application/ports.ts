@@ -18,6 +18,10 @@ export interface ListingRecord {
   businessName: string;
   categoryId: string;
   categoryName: string;
+  /** La categoría exige declarar el origen lícito del artículo (celulares). */
+  categoryRequiresProvenance: boolean;
+  /** Fecha en que el negocio declaró el origen; `null` si no lo ha hecho. */
+  provenanceAttestedAt: Date | null;
   title: string;
   description: string;
   condition: ListingCondition;
@@ -85,6 +89,8 @@ export interface UpdateListingInput {
   categoryId?: string;
   attributes?: Record<string, AttributeValue>;
   slug?: string;
+  /** Marca la declaración de procedencia lícita (categorías que la exigen). */
+  provenanceAttestedAt?: Date;
 }
 
 export interface AddImageInput {

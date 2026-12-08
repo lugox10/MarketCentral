@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 
+import { LEAD_CONSENT_TEXT, LEAD_CONSENT_VERSION } from '../../../common/legal/lead-consent.js';
 import { MAIL_SENDER } from '../../auth/application/tokens.js';
 import type { MailSender } from '../../auth/application/ports.js';
 import { BUSINESS_REPOSITORY } from '../../businesses/application/tokens.js';
@@ -167,6 +168,8 @@ export class SubmitPublicLeadUseCase {
         message,
         source: target.source,
         consentAt: now,
+        consentText: LEAD_CONSENT_TEXT,
+        consentVersion: LEAD_CONSENT_VERSION,
         ipHash,
         createdAt: now,
         expiresAt: computeLeadsExpiresAt(now),

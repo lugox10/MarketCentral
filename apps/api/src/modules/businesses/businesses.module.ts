@@ -3,10 +3,16 @@ import { Module } from '@nestjs/common';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { AuthModule } from '../auth/auth.module.js';
 import {
+  GetBusinessDetailUseCase,
   ListBusinessesUseCase,
   UpdateBusinessStatusUseCase,
 } from './application/admin.use-cases.js';
-import { GetMyBusinessUseCase, UpdateBusinessUseCase } from './application/business.use-cases.js';
+import {
+  GetMyBusinessUseCase,
+  ReviewLegalProfileUseCase,
+  UpdateBusinessUseCase,
+  UpdateLegalProfileUseCase,
+} from './application/business.use-cases.js';
 import {
   ClearBusinessImageUseCase,
   SetBusinessImageUseCase,
@@ -45,6 +51,9 @@ import {
     CreateBusinessUseCase,
     GetMyBusinessUseCase,
     UpdateBusinessUseCase,
+    UpdateLegalProfileUseCase,
+    ReviewLegalProfileUseCase,
+    GetBusinessDetailUseCase,
     SetBusinessImageUseCase,
     ClearBusinessImageUseCase,
     ListBusinessesUseCase,

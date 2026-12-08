@@ -31,6 +31,7 @@ const STATUS: Record<ListingErrorCode, number> = {
   IMAGE_TOO_LARGE: HttpStatus.PAYLOAD_TOO_LARGE,
   IMAGE_NOT_FOUND: HttpStatus.NOT_FOUND,
   BUSINESS_NOT_FOUND: HttpStatus.NOT_FOUND,
+  PROVENANCE_REQUIRED: HttpStatus.BAD_REQUEST,
   SLUG_EXHAUSTED: HttpStatus.CONFLICT,
 };
 

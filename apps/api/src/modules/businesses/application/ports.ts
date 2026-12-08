@@ -1,9 +1,13 @@
 import type {
   AmvaCity,
   BusinessStatus,
+  LegalProfile,
+  LegalProfileInput,
+  LegalReviewStatus,
   MembershipRole,
   SubscriptionStatus,
 } from '../domain/business.js';
+import type { LegalDocumentType } from '../domain/legal-documents.js';
 
 /** Vista del negocio que devuelve la API (sin datos internos). */
 export interface BusinessProfile {
@@ -22,8 +26,18 @@ export interface BusinessProfile {
   verticalName: string | null;
   flaggedForReview: boolean;
   status: BusinessStatus;
+  /** Datos de identificación del oferente. Privados: solo dueño y admin. */
+  legal: LegalProfile;
   createdAt: Date;
 }
+
+/** Aceptación de un documento legal que se registra junto con el alta. */
+export interface AcceptanceInput {
+  documentType: LegalDocumentType;
+  version: string;
+  contentHash: string;
+}
+
 
 export interface PlanSummary {
   id: string;
@@ -85,6 +99,11 @@ export interface CreateBusinessInput {
   periodEnd: Date;
   planId: string;
   subscriptionStatus: 'TRIALING' | 'ACTIVE';
+  /** Perfil legal capturado en el alta (`null` si el cliente no lo envía). */
+  legal: LegalProfileInput | null;
+  /** Documentos aceptados en el alta; se registran en la misma transacción. */
+  acceptances: AcceptanceInput[];
+  ipHash: string;
 }
 
 export interface UpdateBusinessInput {
@@ -118,6 +137,22 @@ export interface BusinessRepository {
   findByUserId(userId: string): Promise<BusinessContext | null>;
   createWithOwner(input: CreateBusinessInput): Promise<BusinessContext>;
   updateProfile(businessId: string, data: UpdateBusinessInput): Promise<BusinessProfile>;
+  /** Guarda el perfil legal del vendedor y registra las aceptaciones indicadas. */
+  updateLegalProfile(
+    businessId: string,
+    userId: string,
+    legal: LegalProfileInput,
+    acceptances: AcceptanceInput[],
+    ipHash: string,
+  ): Promise<BusinessProfile>;
+  /** Registra la revisión documental administrativa del perfil legal. */
+  markLegalReview(
+    businessId: string,
+    reviewerId: string,
+    status: LegalReviewStatus,
+    note: string | null,
+    now: Date,
+  ): Promise<BusinessProfile>;
   updateStatus(businessId: string, status: BusinessStatus): Promise<BusinessProfile>;
   listAll(): Promise<BusinessWithOwner[]>;
   findById(businessId: string): Promise<BusinessProfile | null>;

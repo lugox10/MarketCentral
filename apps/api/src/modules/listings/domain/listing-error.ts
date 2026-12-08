@@ -20,6 +20,7 @@ export type ListingErrorCode =
   | 'IMAGE_TOO_LARGE'
   | 'IMAGE_NOT_FOUND'
   | 'BUSINESS_NOT_FOUND'
+  | 'PROVENANCE_REQUIRED'
   | 'SLUG_EXHAUSTED';
 
 /** Error de dominio de publicaciones e imágenes. */

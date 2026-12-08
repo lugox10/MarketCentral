@@ -22,7 +22,13 @@ export type BusinessErrorCode =
   | 'SIGNUPS_CLOSED'
   | 'INVALID_IMAGE_TYPE'
   | 'INVALID_IMAGE_DIMENSIONS'
-  | 'IMAGE_TOO_LARGE';
+  | 'IMAGE_TOO_LARGE'
+  | 'INVALID_LEGAL_NAME'
+  | 'INVALID_LEGAL_ID'
+  | 'INVALID_NOTIFICATION_ADDRESS'
+  | 'INVALID_NOTIFICATION_PHONE'
+  | 'LEGAL_PROFILE_INCOMPLETE'
+  | 'TERMS_NOT_ACCEPTED';
 
 export class BusinessError extends Error {
   constructor(

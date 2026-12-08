@@ -19,7 +19,7 @@ import type {
 } from '../application/ports.js';
 
 const listingInclude = {
-  category: { select: { id: true, name: true } },
+  category: { select: { id: true, name: true, requiresProvenance: true } },
   business: { select: { name: true } },
   images: { orderBy: { position: 'asc' } },
 } satisfies Prisma.ListingInclude;
@@ -56,6 +56,8 @@ function toRecord(row: ListingRow): ListingRecord {
     businessName: row.business.name,
     categoryId: row.categoryId,
     categoryName: row.category.name,
+    categoryRequiresProvenance: row.category.requiresProvenance,
+    provenanceAttestedAt: row.provenanceAttestedAt,
     title: row.title,
     description: row.description,
     condition: row.condition,
@@ -183,6 +185,9 @@ export class PrismaListingRepository implements ListingRepository {
         ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
         ...(input.attributes !== undefined ? { attributes: input.attributes } : {}),
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
+        ...(input.provenanceAttestedAt !== undefined
+          ? { provenanceAttestedAt: input.provenanceAttestedAt }
+          : {}),
       },
       include: listingInclude,
     });

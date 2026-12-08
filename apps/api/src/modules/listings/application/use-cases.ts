@@ -166,6 +166,8 @@ export class UpdateListingUseCase {
     priceAmount?: number;
     currency?: ListingCurrency;
     attributes?: Record<string, unknown>;
+    /** El negocio declara que el artículo es de origen lícito (categorías que lo exigen). */
+    provenanceAttested?: boolean;
   }): Promise<ListingRecord> {
     const context = await this.support.requireBusiness(input.userId);
     const listing = await this.requireOwned(input.listingId, context.business.id);
@@ -230,6 +232,10 @@ export class UpdateListingUseCase {
       patch.attributes = validateAttributes(category?.definitions ?? [], input.attributes);
     }
 
+    if (input.provenanceAttested === true && !listing.provenanceAttestedAt) {
+      patch.provenanceAttestedAt = new Date();
+    }
+
     return this.listings.update(listing.id, patch);
   }
 
@@ -269,6 +275,12 @@ export class ChangeListingStatusUseCase {
     }
 
     if (input.to === 'PUBLISHED') {
+      if (listing.categoryRequiresProvenance && !listing.provenanceAttestedAt) {
+        throw new ListingError(
+          'PROVENANCE_REQUIRED',
+          'Debes declarar que el artículo es de origen lícito antes de publicarlo',
+        );
+      }
       if (listing.images.length < MIN_PUBLISH_IMAGES) {
         throw new ListingError(
           'IMAGES_REQUIRED',

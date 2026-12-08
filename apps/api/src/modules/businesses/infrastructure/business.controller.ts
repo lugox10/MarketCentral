@@ -7,11 +7,13 @@ import {
   Inject,
   Patch,
   Post,
+  Req,
   UploadedFile,
   UseFilters,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
@@ -33,12 +35,16 @@ import {
   SessionGuard,
 } from '../../auth/infrastructure/session.guard.js';
 import { CreateBusinessUseCase } from '../application/create-business.use-case.js';
-import { GetMyBusinessUseCase, UpdateBusinessUseCase } from '../application/business.use-cases.js';
+import {
+  GetMyBusinessUseCase,
+  UpdateBusinessUseCase,
+  UpdateLegalProfileUseCase,
+} from '../application/business.use-cases.js';
 import {
   ClearBusinessImageUseCase,
   SetBusinessImageUseCase,
 } from '../application/business-image.use-cases.js';
-import { CreateBusinessDto, UpdateBusinessDto } from '../application/dto.js';
+import { CreateBusinessDto, UpdateBusinessDto, UpdateLegalProfileDto } from '../application/dto.js';
 import { MyBusinessResponseDto } from '../application/responses.js';
 import type { BusinessContext } from '../application/ports.js';
 import { BusinessError } from '../domain/business-error.js';
@@ -80,6 +86,8 @@ export class BusinessController {
     @Inject(UpdateBusinessUseCase) private readonly updateBusiness: UpdateBusinessUseCase,
     @Inject(SetBusinessImageUseCase) private readonly setImage: SetBusinessImageUseCase,
     @Inject(ClearBusinessImageUseCase) private readonly clearImage: ClearBusinessImageUseCase,
+    @Inject(UpdateLegalProfileUseCase)
+    private readonly updateLegal: UpdateLegalProfileUseCase,
   ) {}
 
   @Post()
@@ -91,6 +99,7 @@ export class BusinessController {
   async create(
     @CurrentActor() actor: AuthenticatedActor,
     @Body() dto: CreateBusinessDto,
+    @Req() request: Request,
   ): Promise<MyBusinessResponseDto> {
     const context = await this.createBusiness.execute({
       userId: actor.userId,
@@ -99,7 +108,42 @@ export class BusinessController {
       city: dto.city,
       addressLine: dto.addressLine,
       whatsapp: dto.whatsapp,
+      legal: dto.legal ?? null,
+      acceptTerms: dto.acceptTerms,
+      ip: request.ip,
     });
+    return present(context);
+  }
+
+  @Patch('me/legal')
+  @ApiOperation({
+    summary:
+      'Completa o corrige la identificación legal del vendedor (art. 53, Ley 1480)',
+  })
+  @ApiBody({ type: UpdateLegalProfileDto })
+  @ApiOkResponse({ type: MyBusinessResponseDto })
+  @ApiNotFoundResponse({ description: 'El usuario todavía no tiene negocio' })
+  @ApiUnauthorizedResponse({ description: 'Sesión no iniciada' })
+  async updateLegalProfile(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Body() dto: UpdateLegalProfileDto,
+    @Req() request: Request,
+  ): Promise<MyBusinessResponseDto> {
+    const context = await this.updateLegal.execute(
+      actor.userId,
+      {
+        sellerType: dto.sellerType,
+        sellerFormality: dto.sellerFormality,
+        legalName: dto.legalName,
+        legalIdType: dto.legalIdType,
+        legalIdNumber: dto.legalIdNumber,
+        rutNumber: dto.rutNumber ?? null,
+        notificationAddress: dto.notificationAddress,
+        notificationPhone: dto.notificationPhone,
+      },
+      dto.acceptTerms,
+      request.ip,
+    );
     return present(context);
   }
 

@@ -34,6 +34,9 @@ export interface CreateLeadInput {
   message: string;
   source: LeadSourceValue;
   consentAt: Date;
+  /** Texto y versión del consentimiento aceptado (evidencia, D-46). */
+  consentText: string;
+  consentVersion: string;
   ipHash: string;
   createdAt: Date;
   expiresAt: Date;

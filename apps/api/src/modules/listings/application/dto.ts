@@ -116,6 +116,15 @@ export class UpdateListingDto {
   @IsOptional()
   @IsObject()
   attributes?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'Declara que el artículo es de origen lícito. Obligatorio para publicar en categorías que lo exigen.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  provenanceAttested?: boolean;
 }
 
 export class FeatureListingDto {

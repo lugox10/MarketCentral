@@ -48,6 +48,40 @@ enum MembershipRole {
   STAFF
 }
 
+/// Naturaleza jurídica del vendedor (art. 53, Ley 1480).
+enum SellerType {
+  NATURAL
+  LEGAL
+}
+
+/// Nivel de formalización declarado. No se publica en el catálogo.
+enum SellerFormality {
+  FORMALIZED
+  UNFORMALIZED
+}
+
+/// Tipo de documento de identificación del vendedor.
+enum LegalIdType {
+  CC
+  NIT
+  CE
+  PA
+}
+
+/// Revisión documental administrativa del perfil legal.
+enum LegalReviewStatus {
+  PENDING
+  REVIEWED
+  OBSERVED
+}
+
+/// Documentos cuya aceptación se registra de forma versionada.
+enum ContractDocumentType {
+  TERMS
+  MERCHANT_AGREEMENT
+  PRIVACY
+}
+
 /// Catálogo de planes del MVP (Q-02/Q-03).
 enum PlanCode {
   FREE
@@ -97,6 +131,8 @@ model User {
   submittedReports        Report[]                 @relation("ReportReporter")
   resolvedReports         Report[]                 @relation("ReportResolver")
   moderationActions       ModerationAction[]
+  legalReviews            Business[]               @relation("LegalReviewer")
+  contractAcceptances     ContractAcceptance[]
 
   @@map("app_user")
 }
@@ -153,31 +189,46 @@ model EmailVerificationToken {
 /// El WhatsApp y la huella nombre+dirección son únicos dentro de la vertical
 /// para frenar negocios duplicados (D-41).
 model Business {
-  id               String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name             String         @db.VarChar(80)
-  slug             String         @unique @db.VarChar(60)
-  city             AmvaCity
-  addressLine      String         @map("address_line") @db.VarChar(160)
-  whatsapp         String         @map("whatsapp_e164") @db.VarChar(20)
-  description      String?        @db.VarChar(600)
-  logoKey          String?        @map("logo_key") @db.VarChar(300)
-  coverKey         String?        @map("cover_key") @db.VarChar(300)
-  fingerprint      String         @db.VarChar(200)
-  verticalId       String         @map("vertical_id") @db.Uuid
-  ownerUserId      String         @map("owner_user_id") @db.Uuid
-  flaggedForReview Boolean        @default(false) @map("flagged_for_review")
-  status           BusinessStatus @default(APPROVED)
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                    String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name                  String            @db.VarChar(80)
+  slug                  String            @unique @db.VarChar(60)
+  city                  AmvaCity
+  addressLine           String            @map("address_line") @db.VarChar(160)
+  whatsapp              String            @map("whatsapp_e164") @db.VarChar(20)
+  description           String?           @db.VarChar(600)
+  logoKey               String?           @map("logo_key") @db.VarChar(300)
+  coverKey              String?           @map("cover_key") @db.VarChar(300)
+  fingerprint           String            @db.VarChar(200)
+  verticalId            String            @map("vertical_id") @db.Uuid
+  ownerUserId           String            @map("owner_user_id") @db.Uuid
+  flaggedForReview      Boolean           @default(false) @map("flagged_for_review")
+  status                BusinessStatus    @default(APPROVED)
+  // Perfil legal del vendedor (art. 53, Ley 1480). Privado: no sale en DTOs publicos.
+  sellerType            SellerType?       @map("seller_type")
+  sellerFormality       SellerFormality?  @map("seller_formality")
+  legalName             String?           @map("legal_name") @db.VarChar(160)
+  legalIdType           LegalIdType?      @map("legal_id_type")
+  legalIdNumber         String?           @map("legal_id_number") @db.VarChar(30)
+  rutNumber             String?           @map("rut_number") @db.VarChar(30)
+  notificationAddress   String?           @map("notification_address") @db.VarChar(200)
+  notificationPhone     String?           @map("notification_phone") @db.VarChar(20)
+  legalReviewStatus     LegalReviewStatus @default(PENDING) @map("legal_review_status")
+  legalReviewedAt       DateTime?         @map("legal_reviewed_at") @db.Timestamptz(6)
+  legalReviewedByUserId String?           @map("legal_reviewed_by_user_id") @db.Uuid
+  legalReviewNote       String?           @map("legal_review_note") @db.VarChar(500)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  vertical     Vertical             @relation(fields: [verticalId], references: [id], onDelete: Restrict)
-  owner        User                 @relation("BusinessOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  memberships  BusinessMembership[]
-  subscription Subscription?
-  categories   Category[]
-  listings     Listing[]
-  leads        Lead[]
-  reports      Report[]
+  vertical          Vertical             @relation(fields: [verticalId], references: [id], onDelete: Restrict)
+  owner             User                 @relation("BusinessOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  legalReviewedBy   User?                @relation("LegalReviewer", fields: [legalReviewedByUserId], references: [id], onDelete: SetNull)
+  acceptances       ContractAcceptance[]
+  memberships       BusinessMembership[]
+  subscription      Subscription?
+  categories        Category[]
+  listings          Listing[]
+  leads             Lead[]
+  reports           Report[]
   moderationActions ModerationAction[]
 
   @@unique([verticalId, ownerUserId])
@@ -203,6 +254,26 @@ model BusinessMembership {
   @@unique([businessId, userId])
   @@index([userId])
   @@map("business_membership")
+}
+
+/// Aceptación versionada de un documento legal. Es evidencia: no se actualiza
+/// ni se borra; una versión nueva genera filas nuevas.
+model ContractAcceptance {
+  id           String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String?              @map("user_id") @db.Uuid
+  businessId   String?              @map("business_id") @db.Uuid
+  documentType ContractDocumentType @map("document_type")
+  version      String               @db.VarChar(30)
+  contentHash  String               @map("content_hash") @db.Char(64)
+  acceptedAt   DateTime             @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  ipHash       String               @map("ip_hash") @db.Char(64)
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, documentType, acceptedAt])
+  @@index([userId])
+  @@map("contract_acceptance")
 }
 
 /// Plan contratable (E4). `trialMonths` solo aplica a Free (dos meses
@@ -314,15 +385,17 @@ model Vertical {
 
 /// Categoría de una vertical. Puede colgar de otra categoría de la misma vertical.
 model Category {
-  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  verticalId String   @map("vertical_id") @db.Uuid
-  name       String   @db.VarChar(60)
-  slug       String   @db.VarChar(60)
-  parentId   String?  @map("parent_id") @db.Uuid
-  businessId String?  @map("business_id") @db.Uuid
-  isActive   Boolean  @default(true) @map("is_active")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  verticalId         String   @map("vertical_id") @db.Uuid
+  name               String   @db.VarChar(60)
+  slug               String   @db.VarChar(60)
+  parentId           String?  @map("parent_id") @db.Uuid
+  businessId         String?  @map("business_id") @db.Uuid
+  isActive           Boolean  @default(true) @map("is_active")
+  /// Exige declaracion de procedencia licita al publicar (celulares, D-46).
+  requiresProvenance Boolean  @default(false) @map("requires_provenance")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   vertical   Vertical              @relation(fields: [verticalId], references: [id], onDelete: Restrict)
   business   Business?             @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -420,14 +493,16 @@ model Listing {
   publishedAt             DateTime?        @map("published_at") @db.Timestamptz(6)
   soldAt                  DateTime?        @map("sold_at") @db.Timestamptz(6)
   archivedAt              DateTime?        @map("archived_at") @db.Timestamptz(6)
+  /// Declaracion de procedencia licita (celulares): fecha en que el negocio la acepto.
+  provenanceAttestedAt    DateTime?        @map("provenance_attested_at") @db.Timestamptz(6)
   createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  category Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  images   ListingImage[]
-  leads    Lead[]
-  reports  Report[]
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category          Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images            ListingImage[]
+  leads             Lead[]
+  reports           Report[]
   moderationActions ModerationAction[]
 
   @@unique([businessId, slug])
@@ -474,20 +549,23 @@ enum LeadSource {
 
 /// Contacto enviado por un comprador. No hay chat: la conversación sigue fuera.
 model Lead {
-  id         String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  businessId String     @map("business_id") @db.Uuid
-  listingId  String?    @map("listing_id") @db.Uuid
-  buyerName  String     @map("buyer_name") @db.VarChar(100)
-  buyerEmail String     @map("buyer_email") @db.VarChar(320)
-  buyerPhone String     @map("buyer_phone") @db.VarChar(20)
-  message    String     @db.VarChar(2000)
-  status     LeadStatus @default(NEW)
-  source     LeadSource @default(LISTING)
-  consentAt  DateTime   @map("consent_at") @db.Timestamptz(6)
-  ipHash     String     @map("ip_hash") @db.Char(64)
-  expiresAt  DateTime   @map("expires_at") @db.Timestamptz(6)
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  businessId     String     @map("business_id") @db.Uuid
+  listingId      String?    @map("listing_id") @db.Uuid
+  buyerName      String     @map("buyer_name") @db.VarChar(100)
+  buyerEmail     String     @map("buyer_email") @db.VarChar(320)
+  buyerPhone     String     @map("buyer_phone") @db.VarChar(20)
+  message        String     @db.VarChar(2000)
+  status         LeadStatus @default(NEW)
+  source         LeadSource @default(LISTING)
+  consentAt      DateTime   @map("consent_at") @db.Timestamptz(6)
+  /// Texto y version del consentimiento aceptado (evidencia de la autorizacion).
+  consentText    String     @map("consent_text") @db.VarChar(600)
+  consentVersion String     @map("consent_version") @db.VarChar(30)
+  ipHash         String     @map("ip_hash") @db.Char(64)
+  expiresAt      DateTime   @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   listing  Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
@@ -544,10 +622,10 @@ model Report {
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reporter User?             @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
-  resolver User?             @relation("ReportResolver", fields: [resolvedByAdminId], references: [id], onDelete: SetNull)
-  business Business          @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  listing  Listing?          @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  reporter User?              @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
+  resolver User?              @relation("ReportResolver", fields: [resolvedByAdminId], references: [id], onDelete: SetNull)
+  business Business           @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  listing  Listing?           @relation(fields: [listingId], references: [id], onDelete: SetNull)
   actions  ModerationAction[]
 
   @@index([status, createdAt])

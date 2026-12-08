@@ -27,6 +27,8 @@ export interface SeedCategory {
   slug: string;
   name: string;
   attributes: SeedAttribute[];
+  /** Exige declarar el origen lícito del artículo antes de publicar (celulares). */
+  requiresProvenance?: boolean;
 }
 
 export interface SeedVertical {
@@ -187,6 +189,7 @@ export const BASE_VERTICALS: SeedVertical[] = [
       {
         slug: 'celulares',
         name: 'Celulares',
+        requiresProvenance: true,
         attributes: [
           text('marca', 'Marca'),
           choice('almacenamiento', 'Almacenamiento', ['64GB', '128GB', '256GB', '512GB']),
@@ -198,6 +201,7 @@ export const BASE_VERTICALS: SeedVertical[] = [
       {
         slug: 'computadores',
         name: 'Computadores',
+        requiresProvenance: true,
         attributes: [
           text('marca', 'Marca'),
           text('procesador', 'Procesador'),
@@ -448,6 +452,7 @@ export const BASE_VERTICALS: SeedVertical[] = [
       {
         slug: 'celulares',
         name: 'Celulares',
+        requiresProvenance: true,
         attributes: [
           text('marca', 'Marca'),
           choice('almacenamiento', 'Almacenamiento', ['64GB', '128GB', '256GB', '512GB']),
@@ -457,6 +462,7 @@ export const BASE_VERTICALS: SeedVertical[] = [
       {
         slug: 'computadores',
         name: 'Computadores',
+        requiresProvenance: true,
         attributes: [
           text('marca', 'Marca'),
           text('procesador', 'Procesador'),
@@ -545,9 +551,16 @@ export async function seedTaxonomy(prisma: PrismaClient): Promise<TaxonomySeedSu
             verticalId: vertical.id,
             name: categorySeed.name,
             slug: categorySeed.slug,
+            requiresProvenance: categorySeed.requiresProvenance ?? false,
           },
         });
         summary.categories += 1;
+      } else if (category.requiresProvenance !== (categorySeed.requiresProvenance ?? false)) {
+        // Mantiene el seed idempotente sin obligar a recrear la categoría.
+        category = await prisma.category.update({
+          where: { id: category.id },
+          data: { requiresProvenance: categorySeed.requiresProvenance ?? false },
+        });
       }
 
       for (const attributeSeed of categorySeed.attributes) {

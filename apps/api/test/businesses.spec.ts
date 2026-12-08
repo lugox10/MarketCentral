@@ -372,6 +372,20 @@ describeIntegration('Businesses (E2) · integración con PostgreSQL', () => {
       .expect(200);
     expect(suspended.body.status).toBe('SUSPENDED');
 
+    // Desde E11, aprobar exige la identificación legal del vendedor (art. 53).
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        sellerType: 'NATURAL',
+        sellerFormality: 'UNFORMALIZED',
+        legalName: 'Vendedor de Prueba E2',
+        legalIdType: 'CC',
+        legalIdNumber: '1017234567',
+        notificationAddress: 'Calle 50 # 40-30, Medellín',
+        notificationPhone: '3001234567',
+      },
+    });
+
     const approved = await adminAgent
       .patch(`/admin/businesses/${businessId}/status`)
       .send({ status: 'APPROVED' })

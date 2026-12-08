@@ -68,6 +68,9 @@ describeIntegration('E10 · transactional outbox', () => {
   beforeAll(async () => {
     if (!(await databaseAvailable())) return;
 
+    // La bandeja es global: se limpia para que los conteos sean deterministas.
+    await prisma.outboxEvent.deleteMany({});
+
     const vertical = await prisma.vertical.upsert({
       where: { slug: 'prenderias' },
       update: {},
@@ -137,6 +140,12 @@ describeIntegration('E10 · transactional outbox', () => {
       .post(`/businesses/me/listings/${listing.body.id}/images`)
       .attach('file', png(), { filename: 'foto.png', contentType: 'image/png' })
       .expect(201);
+
+    // Celulares exige declarar origen lícito antes de publicar (E11).
+    await ownerAgent
+      .patch(`/businesses/me/listings/${listing.body.id}`)
+      .send({ provenanceAttested: true })
+      .expect(200);
 
     await ownerAgent.post(`/businesses/me/listings/${listing.body.id}/publish`).expect(200);
 

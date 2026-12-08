@@ -152,3 +152,88 @@ export const PLAN_FEATURE_HINTS = {
   listings: 'El plan Free permite 10 publicaciones activas; Base llega a 30 y Pro a 50.',
   featured: 'Los destacados suben tus publicaciones al inicio del catálogo mientras estén activos.',
 } as const;
+
+// ── Perfil legal del vendedor (art. 53, Ley 1480) ────────────────────────────
+
+export const SELLER_TYPES = ['NATURAL', 'LEGAL'] as const;
+export type SellerType = (typeof SELLER_TYPES)[number];
+
+export const SELLER_FORMALITIES = ['FORMALIZED', 'UNFORMALIZED'] as const;
+export type SellerFormality = (typeof SELLER_FORMALITIES)[number];
+
+export const LEGAL_ID_TYPES = ['CC', 'NIT', 'CE', 'PA'] as const;
+export type LegalIdType = (typeof LEGAL_ID_TYPES)[number];
+
+export const LEGAL_REVIEW_STATUSES = ['PENDING', 'REVIEWED', 'OBSERVED'] as const;
+export type LegalReviewStatus = (typeof LEGAL_REVIEW_STATUSES)[number];
+
+export const LEGAL_NAME_MAX = 160;
+export const NOTIFICATION_ADDRESS_MAX = 200;
+export const LEGAL_ID_NUMBER_MAX = 30;
+export const RUT_NUMBER_MAX = 30;
+export const LEGAL_REVIEW_NOTE_MAX = 500;
+
+/** Un NIT puede venir con guion y dígito de verificación (`900123456-7`). */
+const LEGAL_ID_PATTERNS: Record<LegalIdType, RegExp> = {
+  CC: /^\d{6,12}$/,
+  NIT: /^\d{9,10}-?\d?$/,
+  CE: /^\d{6,12}$/,
+  PA: /^[A-Z0-9]{5,15}$/,
+};
+
+/**
+ * Normaliza el documento: sin puntos, espacios ni guiones (el NIT conserva el
+ * guion solo como separador visual, así que se elimina también).
+ */
+export function normalizeLegalId(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[\s.]/g, '')
+    .replace(/-/g, '');
+}
+
+export function isValidLegalId(type: LegalIdType, value: string): boolean {
+  const normalized = normalizeLegalId(value);
+  if (type === 'NIT') return /^\d{9,10}$/.test(normalized);
+  return LEGAL_ID_PATTERNS[type].test(normalized);
+}
+
+export interface LegalProfile {
+  sellerType: SellerType | null;
+  sellerFormality: SellerFormality | null;
+  legalName: string | null;
+  legalIdType: LegalIdType | null;
+  legalIdNumber: string | null;
+  rutNumber: string | null;
+  notificationAddress: string | null;
+  notificationPhone: string | null;
+  legalReviewStatus: LegalReviewStatus;
+  legalReviewedAt: Date | null;
+  legalReviewNote: string | null;
+}
+
+export interface LegalProfileInput {
+  sellerType: SellerType;
+  sellerFormality: SellerFormality;
+  legalName: string;
+  legalIdType: LegalIdType;
+  legalIdNumber: string;
+  rutNumber?: string | null;
+  notificationAddress: string;
+  notificationPhone: string;
+}
+
+/** Un negocio no puede aprobarse sin identificación completa del oferente. */
+export function isLegalProfileComplete(profile: LegalProfile): boolean {
+  return Boolean(
+    profile.sellerType &&
+      profile.sellerFormality &&
+      profile.legalName &&
+      profile.legalIdType &&
+      profile.legalIdNumber &&
+      profile.notificationAddress &&
+      profile.notificationPhone,
+  );
+}
+
