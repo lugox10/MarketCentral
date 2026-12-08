@@ -161,6 +161,32 @@ export function PublicShell({ children, verticals = [], fillViewport = true }: P
               </Link>
             </p>
           </div>
+
+          <div className="text-xs text-stone-500">
+            <p className="mb-2 font-semibold text-stone-700">Legal</p>
+            <ul className="space-y-1">
+              <li>
+                <Link href="/legal/terminos" className="hover:text-brand-700">
+                  Términos y Condiciones
+                </Link>
+              </li>
+              <li>
+                <Link href="/legal/privacidad" className="hover:text-brand-700">
+                  Política de Privacidad
+                </Link>
+              </li>
+              <li>
+                <Link href="/legal/comerciantes" className="hover:text-brand-700">
+                  Acuerdo de Comerciantes
+                </Link>
+              </li>
+              <li>
+                <Link href="/legal/productos-prohibidos" className="hover:text-brand-700">
+                  Productos prohibidos
+                </Link>
+              </li>
+            </ul>
+          </div>
         </div>
 
         <div className="border-t border-stone-100">

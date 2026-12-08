@@ -43,6 +43,7 @@ export interface Listing {
   attributes: Record<string, ListingAttributeValue>;
   attributesSchemaVersion: number;
   images: ListingImage[];
+  provenanceAttestedAt: string | null;
 }
 
 export interface ListingLimits {
@@ -82,6 +83,7 @@ export interface UsableCategory {
   slug: string;
   parentId: string | null;
   isOwn: boolean;
+  requiresProvenance?: boolean;
 }
 
 export const LISTING_STATUS_LABELS: Record<ListingStatus, string> = {
@@ -189,7 +191,9 @@ export interface ListingWriteBody {
   description: string;
   condition: ListingCondition;
   priceAmount: number;
+  currency?: string;
   attributes?: Record<string, ListingAttributeValue>;
+  provenanceAttested?: boolean;
 }
 
 export function createListing(body: ListingWriteBody): Promise<Listing> {
@@ -250,7 +254,13 @@ export async function fetchCategoryAttributes(categoryId: string): Promise<Attri
 export async function fetchGlobalCategories(verticalId: string): Promise<UsableCategory[]> {
   const response = await getJson<{
     verticalId: string;
-    items: Array<{ id: string; name: string; slug: string; parentId: string | null }>;
+    items: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      parentId: string | null;
+      requiresProvenance?: boolean;
+    }>;
   }>(`/taxonomy/verticals/${verticalId}/categories`);
   return response.items.map((item) => ({ ...item, isOwn: false }));
 }
@@ -258,7 +268,13 @@ export async function fetchGlobalCategories(verticalId: string): Promise<UsableC
 /** Categorías propias del negocio (cupo del plan). */
 export async function fetchOwnCategories(): Promise<UsableCategory[]> {
   const response = await getJson<{
-    items: Array<{ id: string; name: string; slug: string; parentId: string | null }>;
+    items: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      parentId: string | null;
+      requiresProvenance?: boolean;
+    }>;
   }>('/businesses/me/categories');
   return response.items.map((item) => ({ ...item, isOwn: true }));
 }

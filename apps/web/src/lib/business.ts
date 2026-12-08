@@ -1,3 +1,5 @@
+import { getJson, patchJson } from './api';
+
 /** Tipos del contrato E2 (negocio, plan y suscripción). */
 
 export const AMVA_CITY_LABELS = {
@@ -55,6 +57,8 @@ export interface Business {
   verticalId: string;
   verticalName: string;
   flaggedForReview: boolean;
+  /** Identificación del oferente; solo la ven el dueño y administración. */
+  legal?: LegalProfileView;
   createdAt: string;
 }
 
@@ -68,6 +72,47 @@ export interface AdminBusiness extends Business {
   owner: { id: string; name: string; email: string } | null;
   subscriptionStatus: Subscription['status'] | null;
   planName: string | null;
+}
+
+export type LegalReviewStatus = 'PENDING' | 'REVIEWED' | 'OBSERVED';
+
+export interface LegalProfileView {
+  sellerType: 'NATURAL' | 'LEGAL';
+  sellerFormality: 'INFORMAL' | 'FORMAL_RUT';
+  legalName: string | null;
+  legalIdType: 'CC' | 'CE' | 'PASSPORT' | 'NIT' | null;
+  legalIdNumber: string | null;
+  rutNumber: string | null;
+  notificationAddress: string | null;
+  notificationPhone: string | null;
+  legalReviewStatus: LegalReviewStatus;
+  legalReviewNote: string | null;
+  legalReviewedAt: string | null;
+}
+
+export const LEGAL_REVIEW_LABELS: Record<LegalReviewStatus, string> = {
+  PENDING: 'Pendiente de revisión',
+  REVIEWED: 'Verificado',
+  OBSERVED: 'Con observaciones',
+};
+
+export const LEGAL_ID_TYPE_LABELS: Record<string, string> = {
+  CC: 'Cédula de ciudadanía',
+  CE: 'Cédula de extranjería',
+  PASSPORT: 'Pasaporte',
+  NIT: 'NIT',
+};
+
+export function fetchAdminBusiness(id: string): Promise<AdminBusiness> {
+  return getJson<AdminBusiness>(`/admin/businesses/${id}`);
+}
+
+export function reviewAdminBusinessLegal(
+  id: string,
+  status: 'REVIEWED' | 'OBSERVED',
+  note: string | null,
+): Promise<AdminBusiness> {
+  return patchJson<AdminBusiness>(`/admin/businesses/${id}/legal-review`, { status, note });
 }
 
 const STATUS_LABELS: Record<Subscription['status'], string> = {

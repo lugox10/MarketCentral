@@ -54,6 +54,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   IMAGES_REQUIRED: `Necesitas ${MIN_PUBLISH_IMAGES_LABEL} para publicar.`,
   INVALID_IMAGE_TYPE: 'El archivo debe ser una imagen JPEG, PNG o WebP real.',
   IMAGE_TOO_LARGE: 'La imagen supera los 5 MB permitidos.',
+  PROVENANCE_REQUIRED:
+    'Antes de publicar debes aceptar la declaración de procedencia lícita del artículo.',
 };
 
 function describeError(error: unknown): string {

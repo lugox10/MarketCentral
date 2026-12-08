@@ -17,6 +17,7 @@ export interface CategoryRecord {
   slug: string;
   parentId: string | null;
   isActive: boolean;
+  requiresProvenance: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

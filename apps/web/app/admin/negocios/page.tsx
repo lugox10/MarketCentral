@@ -5,12 +5,14 @@ import { useEffect, useState } from 'react';
 
 import { ApiError, getJson, patchJson } from '../../../src/lib/api';
 import { cityLabel, type AdminBusiness } from '../../../src/lib/business';
+import { LegalReviewModal } from './legal-review-modal';
 
 export default function AdminBusinessesPage(): React.ReactElement {
   const router = useRouter();
   const [rows, setRows] = useState<AdminBusiness[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [legalTarget, setLegalTarget] = useState<AdminBusiness | null>(null);
 
   async function load(): Promise<void> {
     const list = await getJson<AdminBusiness[]>('/admin/businesses');
@@ -124,24 +126,42 @@ export default function AdminBusinessesPage(): React.ReactElement {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => void toggle(row)}
-                      disabled={pendingId === row.id}
-                      className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-60"
-                    >
-                      {pendingId === row.id
-                        ? 'Guardando…'
-                        : row.status === 'APPROVED'
-                          ? 'Suspender'
-                          : 'Activar'}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void toggle(row)}
+                        disabled={pendingId === row.id}
+                        className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-60"
+                      >
+                        {pendingId === row.id
+                          ? 'Guardando…'
+                          : row.status === 'APPROVED'
+                            ? 'Suspender'
+                            : 'Activar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLegalTarget(row)}
+                        className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+                      >
+                        Revisión legal
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      {legalTarget ? (
+        <LegalReviewModal
+          businessId={legalTarget.id}
+          businessName={legalTarget.name}
+          onClose={() => setLegalTarget(null)}
+          onReviewed={() => void load()}
+        />
       ) : null}
     </div>
   );

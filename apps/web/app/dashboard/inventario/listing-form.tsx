@@ -59,6 +59,7 @@ interface FormState {
   price: string;
   currency: Currency;
   attributes: Record<string, ListingAttributeValue>;
+  provenanceAttested: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -69,6 +70,7 @@ const EMPTY_FORM: FormState = {
   price: '',
   currency: 'COP',
   attributes: {},
+  provenanceAttested: false,
 };
 
 function formFromListing(listing: Listing): FormState {
@@ -80,6 +82,7 @@ function formFromListing(listing: Listing): FormState {
     price: String(listing.priceAmount),
     currency: (listing.currency === 'USD' ? 'USD' : 'COP') as Currency,
     attributes: { ...listing.attributes },
+    provenanceAttested: Boolean(listing.provenanceAttestedAt),
   };
 }
 
@@ -150,6 +153,12 @@ export function ListingFormModal({
     () => ({ global: globalCategories, own: ownCategories }),
     [globalCategories, ownCategories],
   );
+  const selectedCategory = useMemo(
+    () =>
+      [...globalCategories, ...ownCategories].find((item) => item.id === form.categoryId) ?? null,
+    [globalCategories, ownCategories, form.categoryId],
+  );
+  const needsProvenance = Boolean(selectedCategory?.requiresProvenance);
 
   function patch(next: Partial<FormState>): void {
     setForm((current) => ({ ...current, ...next }));
@@ -189,6 +198,9 @@ export function ListingFormModal({
       errors.price = 'El precio debe ser un número entero mayor o igual a 0.';
     }
     if (!form.categoryId) errors.categoryId = 'Selecciona una categoría.';
+    if (needsProvenance && !form.provenanceAttested) {
+      errors.provenanceAttested = 'Confirma que el artículo es de procedencia lícita.';
+    }
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -209,6 +221,7 @@ export function ListingFormModal({
       priceAmount: Number.parseInt(form.price, 10),
       currency: form.currency,
       attributes: form.attributes,
+      provenanceAttested: form.provenanceAttested,
     };
 
     try {
@@ -413,6 +426,31 @@ export function ListingFormModal({
             </select>
           </Field>
         </div>
+
+        {needsProvenance ? (
+          <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <input
+              type="checkbox"
+              checked={form.provenanceAttested}
+              onChange={(event) => {
+                patch({ provenanceAttested: event.target.checked });
+                if (event.target.checked) {
+                  setFieldErrors(({ provenanceAttested: _ignored, ...rest }) => rest);
+                }
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-amber-300 text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            />
+            <span>
+              <strong>Declaración de procedencia lícita.</strong> Confirmo que este artículo es de
+              mi propiedad o de un tercero que autorizó su venta, y que no proviene de hurto,
+              contrabando ni comercio ilícito. Autorizo a MarketCentral a solicitar soportes y a
+              suspender la publicación si no los acredito.
+            </span>
+          </label>
+        ) : null}
+        {fieldErrors.provenanceAttested ? (
+          <p className="text-xs text-red-700">{fieldErrors.provenanceAttested}</p>
+        ) : null}
 
         {definitionsBusy ? (
           <p className="text-xs text-stone-500">Cargando atributos de la categoría…</p>

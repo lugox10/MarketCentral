@@ -72,6 +72,12 @@ export class CategoryResponseDto {
   @ApiProperty({ type: Boolean })
   isActive!: boolean;
 
+  @ApiProperty({
+    type: Boolean,
+    description: 'Exige declarar el origen lícito del artículo al publicar',
+  })
+  requiresProvenance!: boolean;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
 
@@ -148,6 +154,7 @@ export function toCategoryResponse(record: CategoryRecord): CategoryResponseDto 
     slug: record.slug,
     parentId: record.parentId,
     isActive: record.isActive,
+    requiresProvenance: record.requiresProvenance,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };

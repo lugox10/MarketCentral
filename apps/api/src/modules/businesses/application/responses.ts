@@ -56,6 +56,26 @@ export class BusinessResponseDto {
   @ApiProperty({ type: String, enum: BUSINESS_STATUSES, example: 'APPROVED' })
   status!: string;
 
+  @ApiPropertyOptional({
+    type: Object,
+    nullable: true,
+    description:
+      'Identificación del oferente (art. 53, Ley 1480). Solo la ve el dueño del negocio y el equipo de administración.',
+  })
+  legal?: {
+    sellerType: string | null;
+    sellerFormality: string | null;
+    legalName: string | null;
+    legalIdType: string | null;
+    legalIdNumber: string | null;
+    rutNumber: string | null;
+    notificationAddress: string | null;
+    notificationPhone: string | null;
+    legalReviewStatus: string;
+    legalReviewNote: string | null;
+    legalReviewedAt: Date | null;
+  };
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: Date;
 }

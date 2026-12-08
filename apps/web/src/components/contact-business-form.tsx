@@ -272,7 +272,16 @@ function ContactForm({
           <span>
             Autorizo a {businessName} a usar mi nombre, correo y teléfono para responderme por este
             mensaje. MarketCentral guarda el contacto por 12 meses y no lo comparte con otros
-            negocios.
+            negocios. Ver la{' '}
+            <a
+              href="/legal/privacidad"
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand-700 underline underline-offset-2"
+            >
+              Política de Privacidad
+            </a>
+            .
           </span>
         </label>
         {errors.consent ? <p className="text-xs text-red-700">{errors.consent}</p> : null}
