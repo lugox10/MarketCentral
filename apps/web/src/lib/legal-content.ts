@@ -61,9 +61,18 @@ export const LEGAL_PAGE_BY_SLUG = new Map(LEGAL_PAGES.map((page) => [page.slug, 
 export function readLegalPage(slug: string): { page: LegalPage; markdown: string } | null {
   const page = LEGAL_PAGE_BY_SLUG.get(slug);
   if (!page) return null;
-  const markdown = readFileSync(join(process.cwd(), 'content', 'legal', page.file), 'utf8').replace(
-    /\r\n/g,
-    '\n',
-  );
-  return { page, markdown };
+  try {
+    const markdown = readFileSync(
+      join(process.cwd(), 'content', 'legal', page.file),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    return { page, markdown };
+  } catch {
+    // Si el archivo no viaja en el despliegue, no rompemos la página: se avisa.
+    return {
+      page,
+      markdown:
+        'El texto de este documento no está disponible en este despliegue. Escríbenos para entregártelo.',
+    };
+  }
 }
